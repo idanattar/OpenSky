@@ -19,10 +19,15 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-HOME_LAT = float(os.environ["HOME_LAT"])
-HOME_LON = float(os.environ["HOME_LON"])
-CID = os.environ["OPENSKY_CLIENT_ID"]
-SECRET = os.environ["OPENSKY_CLIENT_SECRET"]
+def _clean(v):
+    # secrets pasted with spaces, line breaks or quotes still work
+    return v.strip().strip('"').strip("'").strip()
+
+
+HOME_LAT = float(_clean(os.environ["HOME_LAT"]))
+HOME_LON = float(_clean(os.environ["HOME_LON"]))
+CID = _clean(os.environ["OPENSKY_CLIENT_ID"])
+SECRET = _clean(os.environ["OPENSKY_CLIENT_SECRET"])
 RADIUS_KM = float(os.environ.get("RADIUS_KM", "4"))
 RUN_MINUTES = float(os.environ.get("RUN_MINUTES", "55"))
 EVERY_S = 30
@@ -52,8 +57,14 @@ class Token:
             return self.tok
         data = urllib.parse.urlencode({"grant_type": "client_credentials",
                                        "client_id": CID, "client_secret": SECRET}).encode()
-        with urllib.request.urlopen(urllib.request.Request(TOKEN_URL, data=data), timeout=30) as r:
-            j = json.load(r)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(TOKEN_URL, data=data), timeout=30) as r:
+                j = json.load(r)
+        except urllib.error.HTTPError as e:
+            raise SystemExit(
+                f"LOGIN FAILED ({e.code}): OpenSky did not accept the client id or secret. "
+                f"Check the secrets OPENSKY_CLIENT_ID (now {len(CID)} characters) and "
+                f"OPENSKY_CLIENT_SECRET (now {len(SECRET)} characters).")
         self.tok, self.exp = j["access_token"], time.time() + int(j.get("expires_in", 1800)) - 120
         return self.tok
 
